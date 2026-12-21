@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>30 Minutes Out v2</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{--bg:#07100b;--panel:#0e1c13;--line:#1f4a2f;--ink:#d8ffe4;--mut:#76b98e;--acc:#39ff88;margin:0;background:var(--bg);color:var(--ink);font-family:ui-monospace,Menlo,monospace;padding:0 12px calc(104px + env(safe-area-inset-bottom))}
+body.glass{--bg:#05080f;--panel:#0d1626;--line:#1d3557;--ink:#eaf4ff;--mut:#8aa9cc;--acc:#2fd6ff}
+body.night{--bg:#100806;--panel:#1d100b;--line:#4d2416;--ink:#ffe9dc;--mut:#c4937a;--acc:#ff7a2f}
+header,main,section,details{max-width:900px;margin-left:auto;margin-right:auto}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:10px}
+h1{font-size:20px;margin:0;letter-spacing:2px}
+.ver{font-size:11px;border:1px solid var(--acc);color:var(--acc);border-radius:99px;padding:2px 7px}
+#zulu{margin-left:auto;color:var(--acc);font-size:18px}
+canvas{display:block;width:100%;height:190px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#now{text-align:center;margin:8px 0;min-height:20px;color:var(--acc)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.bar button,.bar label{font:inherit;font-size:13px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer}
+.bar .sel{border-color:var(--acc);color:var(--acc)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
+.pad{position:relative;overflow:hidden;min-height:96px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:inherit;font:inherit;text-align:left;padding:10px;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;touch-action:manipulation}
+.pad i{font-style:normal;font-size:11px;color:var(--acc)}
+.pad b{font-size:14px;position:relative}
+.pad small{font-size:11px;color:var(--mut);position:relative}
+.pad .fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--acc);opacity:.18}
+.pad.empty{opacity:.45}
+.pad.on{border-color:var(--acc);animation:pulse .9s infinite alternate}
+@keyframes pulse{from{box-shadow:0 0 2px var(--acc)}to{box-shadow:0 0 18px var(--acc)}}
+details{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+summary{cursor:pointer;color:var(--acc)}
+.f{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
+.f label{font-size:11px;color:var(--mut)}
+.f input{width:100%;font:inherit;font-size:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+#script{font-size:19px;line-height:1.5}
+#stop{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:900px;margin:auto;height:70px;border:0;border-radius:16px;background:#d92d20;color:#fff;font:inherit;font-size:22px;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+<header><h1>30 MINUTES OUT</h1><span class="ver">v2</span><span id="zulu"></span></header>
+<section>
+<canvas id="scope"></canvas>
+<div id="now">STANDING BY</div>
+<div class="bar">
+<button data-t="radio">Radio Panel</button><button data-t="glass">Radar</button><button data-t="night">Night Ops</button>
+<label id="loadBtn">Load clips<input id="files" type="file" accept="audio/*" multiple hidden></label>
+</div>
+</section>
+<main id="grid"></main>
+<details>
+<summary>30-minute call card</summary>
+<div class="f" id="fields"></div>
+<p id="script"></p>
+</details>
+<button id="stop">STOP</button>
+<script>
+const CLIPS = /*CLIPS*/[];
+const NAMES = [["Thunderstruck","AC/DC"],["Money for Nothing","Dire Straits"],["Flower in a Hurricane","Justice"],["Sweet Child O' Mine","Guns N' Roses"],["Back in Black","AC/DC"],["Smoke on the Water","Deep Purple"],["Enter Sandman","Metallica"],["Crazy Train","Ozzy Osbourne"],["Layla","Derek and the Dominos"],["Air Horn","Sound effect"],["Formula 1 Theme","Brian Tyler"],["NFL on Fox","Theme"],["Fortunate Son","CCR"],["Immigrant Song","Led Zeppelin"],["Hells Bells","AC/DC"]];
+const $ = id => document.getElementById(id);
+const save = (k,v) => { try{localStorage.setItem(k,v)}catch(e){} };
+const read = k => { try{return localStorage.getItem(k)}catch(e){return null} };
+const player = new Audio();
+let current = -1;
+const pads = NAMES.map((n,i) => {
+  const b = document.createElement('button');
+  b.className = 'pad';
+  b.innerHTML = '<span class="fill"></span><i></i><b></b><small></small>';
+  b.querySelector('i').textContent = 'CH ' + String(i+1).padStart(2,'0');
+  b.querySelector('b').textContent = n[0];
+  b.querySelector('small').textContent = n[1];
+  b.onclick = () => play(i);
+  $('grid').appendChild(b);
+  return b;
+});
+const srcs = NAMES.map((n,i) => CLIPS[i] || null);
+function refresh(){
+  pads.forEach((b,i) => b.classList.toggle('empty', !srcs[i]));
+  const n = srcs.filter(Boolean).length;
+  $('loadBtn').hidden = CLIPS.length > 0;
+  if(current < 0) $('now').textContent = n ? 'STANDING BY' : 'TAP "LOAD CLIPS" AND PICK YOUR 15 MP3s';
+}
+function stop(){
+  player.pause();
+  if(current >= 0){ pads[current].classList.remove('on'); pads[current].querySelector('.fill').style.width = '0'; }
+  current = -1; refresh();
+}
+function play(i){
+  if(current === i){ stop(); return; }
+  stop();
+  if(!srcs[i]){ $('now').textContent = 'NO CLIP LOADED FOR CH ' + (i+1); return; }
+  current = i; pads[i].classList.add('on');
+  $('now').textContent = '► ' + NAMES[i][0].toUpperCase();
+  player.src = srcs[i];
+  player.play().catch(() => { if(current === i && player.paused) stop(); });
+}
+player.addEventListener('ended', stop);
+$('stop').onclick = stop;
+
+/* clips stay on this device */
+function db(){ return new Promise((ok,no) => { const r = indexedDB.open('cp30',1); r.onupgradeneeded = () => r.result.createObjectStore('clips'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
+async function restore(){
+  if(CLIPS.length) return;
+  try{
+    const s = (await db()).transaction('clips').objectStore('clips');
+    NAMES.forEach((n,i) => { const r = s.get(i); r.onsuccess = () => { if(r.result){ srcs[i] = URL.createObjectURL(r.result); refresh(); } }; });
+  }catch(e){}
+}
+$('files').onchange = async e => {
+  let store = null;
+  const found = [...e.target.files].map(f => [parseInt(f.name,10)-1, f]).filter(x => x[0] >= 0 && x[0] < NAMES.length);
+  try{ store = (await db()).transaction('clips','readwrite').objectStore('clips'); }catch(err){}
+  found.forEach(([i,f]) => { srcs[i] = URL.createObjectURL(f); if(store) store.put(f,i); });
+  stop();
+  if(!found.length) $('now').textContent = 'FILE NAMES MUST START 01 TO 15';
+};
+
+/* themes */
+function theme(t){
+  document.body.className = t; save('cpTheme',t);
+  document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('sel', b.dataset.t === t));
+}
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => theme(b.dataset.t));
+
+/* call card */
+const F = [["cp","Command post","Travis Command Post"],["cs","Callsign",""],["tail","Tail number",""],["eta","ETA (Zulu)",""],["mx","Maintenance status",""],["pax","Pax",""],["cargo","Cargo",""],["req","Requests",""]];
+F.forEach(([k,label,def]) => {
+  const l = document.createElement('label'); l.textContent = label;
+  const i = document.createElement('input'); i.id = 'f_'+k; i.value = read('cp_'+k) ?? def;
+  i.oninput = () => { save('cp_'+k, i.value); card(); };
+  l.appendChild(i); $('fields').appendChild(l);
+});
+function card(){
+  const v = k => $('f_'+k).value.trim() || '____';
+  $('script').textContent = '"' + v('cp') + ', ' + v('cs') + ', 30 minutes out. Tail ' + v('tail') + ', ETA ' + v('eta') + ' Zulu, maintenance status ' + v('mx') + ', pax ' + v('pax') + ', cargo ' + v('cargo') + ', requests ' + v('req') + '."';
+}
+
+/* scope animation */
+const cv = $('scope'), g = cv.getContext('2d');
+const stars = Array.from({length:60},() => [Math.random(),Math.random(),Math.random()]);
+function jet(x,y,s,col){ /* high-wing, T-tail airlifter, top view, nose right */
+  g.save(); g.translate(x,y); g.scale(s,s); g.fillStyle = col;
+  g.beginPath();
+  [[34,0],[30,-4],[8,-5],[-8,-34],[-14,-34],[-6,-5],[-24,-4],[-32,-15],[-37,-15],[-33,0],[-37,15],[-32,15],[-24,4],[-6,5],[-14,34],[-8,34],[8,5],[30,4]].forEach((p,i) => i ? g.lineTo(p[0],p[1]) : g.moveTo(p[0],p[1]));
+  g.closePath(); g.fill();
+  [[1,-14],[-4,-24],[1,14],[-4,24]].forEach(p => g.fillRect(p[0]-2,p[1]-2,10,4));
+  g.restore();
+}
+function draw(t){
+  const r = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if(cv.width !== Math.round(w*r)){ cv.width = Math.round(w*r); cv.height = Math.round(h*r); }
+  g.setTransform(r,0,0,r,0,0); g.clearRect(0,0,w,h);
+  const c = getComputedStyle(document.body), acc = c.getPropertyValue('--acc').trim(), line = c.getPropertyValue('--line').trim();
+  const mode = document.body.className, on = current >= 0;
+  const p = on && player.duration ? player.currentTime/player.duration : 0;
+  const base = w-34, mid = h*0.45;
+  g.strokeStyle = line; g.lineWidth = 1;
+  if(mode === 'glass'){
+    for(let k=1;k<6;k++){ g.beginPath(); g.arc(base,mid,k*w/6,0,7); g.stroke(); }
+    const a = t/900;
+    for(let k=0;k<24;k++){ g.globalAlpha = (1-k/24)*0.5; g.strokeStyle = acc; g.beginPath(); g.moveTo(base,mid); g.lineTo(base+Math.cos(a-k*0.03)*w, mid+Math.sin(a-k*0.03)*w); g.stroke(); }
+    g.globalAlpha = 1;
+  } else if(mode === 'night'){
+    g.fillStyle = '#fff';
+    stars.forEach(s => { g.globalAlpha = 0.3+0.5*Math.abs(Math.sin(t/700+s[2]*9)); g.fillRect(((s[0]*w - t*(on?0.08:0.01)*(0.3+s[2])) % w + w) % w, s[1]*h*0.75, 1.6, 1.6); });
+    g.globalAlpha = 1;
+  } else {
+    for(let x=0;x<w;x+=24){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,h); g.stroke(); }
+    for(let y=0;y<h;y+=24){ g.beginPath(); g.moveTo(0,y); g.lineTo(w,y); g.stroke(); }
+  }
+  g.strokeStyle = acc; g.setLineDash([6,6]); g.lineDashOffset = -t/40;
+  g.beginPath(); g.moveTo(14,mid); g.lineTo(base,mid); g.stroke(); g.setLineDash([]);
+  g.fillStyle = acc; g.fillRect(base-3,mid-14,6,28);
+  g.font = '11px ui-monospace,Menlo,monospace'; g.textAlign = 'center';
+  g.fillText('BASE', base, mid+28);
+  g.textAlign = 'left'; g.fillText((on ? Math.ceil(30*(1-p)) : 30) + ' MIN OUT', 12, 18);
+  const x = 44 + (base-84)*p, y = mid + Math.sin(t/400)*3;
+  if(on) for(let k=0;k<4;k++){ const f = ((t/700)+k/4) % 1; g.globalAlpha = 1-f; g.beginPath(); g.arc(x+26,y,8+f*46,-0.7,0.7); g.stroke(); }
+  g.globalAlpha = 1;
+  jet(x,y,0.95,acc);
+  const n = Math.floor(w/9);
+  for(let k=0;k<n;k++){
+    const a = on ? (0.25+0.75*Math.abs(Math.sin(t/130+k*0.7)*Math.sin(t/310+k*0.23))) : 0.06;
+    g.globalAlpha = 0.75; g.fillRect(k*9+3, h-6-a*42, 5, a*42);
+  }
+  g.globalAlpha = 1;
+  if(on) pads[current].querySelector('.fill').style.width = (100*p)+'%';
+}
+function loop(t){ draw(t); requestAnimationFrame(loop); }
+setInterval(() => { $('zulu').textContent = new Date().toISOString().slice(11,19)+'Z'; }, 250);
+theme(read('cpTheme') || 'radio'); card(); refresh(); restore(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
