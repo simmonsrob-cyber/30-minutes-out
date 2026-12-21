@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>30 Minutes Out v2</title>
+<title>30 Minutes Out v3</title>
+<meta name="apple-mobile-web-app-title" content="30 Mins">
+<link rel="apple-touch-icon" sizes="180x180" id="touchIcon">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{--bg:#07100b;--panel:#0e1c13;--line:#1f4a2f;--ink:#d8ffe4;--mut:#76b98e;--acc:#39ff88;margin:0;background:var(--bg);color:var(--ink);font-family:ui-monospace,Menlo,monospace;padding:0 12px calc(104px + env(safe-area-inset-bottom))}
@@ -39,7 +41,7 @@ summary{cursor:pointer;color:var(--acc)}
 </style>
 </head>
 <body>
-<header><h1>30 MINUTES OUT</h1><span class="ver">v2</span><span id="zulu"></span></header>
+<header><h1>30 MINUTES OUT</h1><span class="ver">v3</span><span id="zulu"></span></header>
 <section>
 <canvas id="scope"></canvas>
 <div id="now">STANDING BY</div>
@@ -122,6 +124,20 @@ function theme(t){
   document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('sel', b.dataset.t === t));
 }
 document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => theme(b.dataset.t));
+
+/* home screen icon, drawn on the device so it uses the phone's own radio emoji */
+(function(){
+  const c = document.createElement('canvas'); c.width = c.height = 180;
+  const x = c.getContext('2d');
+  const bg = x.createLinearGradient(0,0,0,180); bg.addColorStop(0,'#143524'); bg.addColorStop(1,'#050c08');
+  x.fillStyle = bg; x.fillRect(0,0,180,180);
+  x.strokeStyle = '#39ff88'; x.globalAlpha = .25; x.lineWidth = 2;
+  [40,62,84].forEach(r => { x.beginPath(); x.arc(90,70,r,0,7); x.stroke(); });
+  x.globalAlpha = 1; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '92px "Apple Color Emoji",sans-serif'; x.fillText('📻',90,72);
+  x.fillStyle = '#39ff88'; x.font = '900 34px -apple-system,sans-serif'; x.fillText('30 MINS',90,148);
+  $('touchIcon').href = c.toDataURL('image/png');
+})();
 
 /* call card */
 const F = [["cp","Command post","Travis Command Post"],["cs","Callsign",""],["tail","Tail number",""],["eta","ETA (Zulu)",""],["mx","Maintenance status",""],["pax","Pax",""],["cargo","Cargo",""],["req","Requests",""]];
