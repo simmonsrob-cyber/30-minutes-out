@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>30 Minutes Out v3</title>
+<title>30 Minutes Out v4</title>
 <meta name="apple-mobile-web-app-title" content="30 Mins">
 <link rel="apple-touch-icon" sizes="180x180" id="touchIcon">
 <style>
@@ -12,7 +12,7 @@
 body{--bg:#07100b;--panel:#0e1c13;--line:#1f4a2f;--ink:#d8ffe4;--mut:#76b98e;--acc:#39ff88;margin:0;background:var(--bg);color:var(--ink);font-family:ui-monospace,Menlo,monospace;padding:0 12px calc(104px + env(safe-area-inset-bottom))}
 body.glass{--bg:#05080f;--panel:#0d1626;--line:#1d3557;--ink:#eaf4ff;--mut:#8aa9cc;--acc:#2fd6ff}
 body.night{--bg:#100806;--panel:#1d100b;--line:#4d2416;--ink:#ffe9dc;--mut:#c4937a;--acc:#ff7a2f}
-header,main,section,details{max-width:900px;margin-left:auto;margin-right:auto}
+header,main,section{max-width:900px;margin-left:auto;margin-right:auto}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:10px}
 h1{font-size:20px;margin:0;letter-spacing:2px}
 .ver{font-size:11px;border:1px solid var(--acc);color:var(--acc);border-radius:99px;padding:2px 7px}
@@ -31,17 +31,11 @@ canvas{display:block;width:100%;height:190px;background:var(--panel);border:1px 
 .pad.empty{opacity:.45}
 .pad.on{border-color:var(--acc);animation:pulse .9s infinite alternate}
 @keyframes pulse{from{box-shadow:0 0 2px var(--acc)}to{box-shadow:0 0 18px var(--acc)}}
-details{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
-summary{cursor:pointer;color:var(--acc)}
-.f{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
-.f label{font-size:11px;color:var(--mut)}
-.f input{width:100%;font:inherit;font-size:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
-#script{font-size:19px;line-height:1.5}
 #stop{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:900px;margin:auto;height:70px;border:0;border-radius:16px;background:#d92d20;color:#fff;font:inherit;font-size:22px;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body>
-<header><h1>30 MINUTES OUT</h1><span class="ver">v3</span><span id="zulu"></span></header>
+<header><h1>30 MINUTES OUT</h1><span class="ver">v4</span><span id="zulu"></span></header>
 <section>
 <canvas id="scope"></canvas>
 <div id="now">STANDING BY</div>
@@ -51,11 +45,6 @@ summary{cursor:pointer;color:var(--acc)}
 </div>
 </section>
 <main id="grid"></main>
-<details>
-<summary>30-minute call card</summary>
-<div class="f" id="fields"></div>
-<p id="script"></p>
-</details>
 <button id="stop">STOP</button>
 <script>
 const CLIPS = /*CLIPS*/[];
@@ -139,19 +128,6 @@ document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => theme(b.dat
   $('touchIcon').href = c.toDataURL('image/png');
 })();
 
-/* call card */
-const F = [["cp","Command post","Travis Command Post"],["cs","Callsign",""],["tail","Tail number",""],["eta","ETA (Zulu)",""],["mx","Maintenance status",""],["pax","Pax",""],["cargo","Cargo",""],["req","Requests",""]];
-F.forEach(([k,label,def]) => {
-  const l = document.createElement('label'); l.textContent = label;
-  const i = document.createElement('input'); i.id = 'f_'+k; i.value = read('cp_'+k) ?? def;
-  i.oninput = () => { save('cp_'+k, i.value); card(); };
-  l.appendChild(i); $('fields').appendChild(l);
-});
-function card(){
-  const v = k => $('f_'+k).value.trim() || '____';
-  $('script').textContent = '"' + v('cp') + ', ' + v('cs') + ', 30 minutes out. Tail ' + v('tail') + ', ETA ' + v('eta') + ' Zulu, maintenance status ' + v('mx') + ', pax ' + v('pax') + ', cargo ' + v('cargo') + ', requests ' + v('req') + '."';
-}
-
 /* scope animation */
 const cv = $('scope'), g = cv.getContext('2d');
 const stars = Array.from({length:60},() => [Math.random(),Math.random(),Math.random()]);
@@ -205,7 +181,11 @@ function draw(t){
 }
 function loop(t){ draw(t); requestAnimationFrame(loop); }
 setInterval(() => { $('zulu').textContent = new Date().toISOString().slice(11,19)+'Z'; }, 250);
-theme(read('cpTheme') || 'radio'); card(); refresh(); restore(); requestAnimationFrame(loop);
+theme(read('cpTheme') || 'radio'); refresh(); restore(); requestAnimationFrame(loop);
+
+/* installed web app: open offline and ask the device to keep the saved clips */
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 </script>
 </body>
 </html>
